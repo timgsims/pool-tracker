@@ -16,6 +16,7 @@ check "players count" "$(c -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANO
 AV=$(c -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" "$GW/rest/v1/players?select=avatar_url&avatar_url=not.is.null&limit=1" | sed -E 's/.*"avatar_url":"([^"?]+).*/\1/')
 check "avatar URL points here" "${AV%%/storage/*}" "$API_EXTERNAL_URL"
 check "avatar file served" "$(c -o /dev/null -w '%{http_code}' "$GW${AV#$API_EXTERNAL_URL}")" 200
+check "browser preflight allowed" "$(c -o /dev/null -D - -X OPTIONS -H "Origin: $SITE_URL" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: apikey,authorization,content-type,x-client-info' "$GW/auth/v1/token?grant_type=password" | tr -d '\r' | sed -n 's/^access-control-allow-origin: //Ip')" '*'
 check "wrong password refused" "$(c -o /dev/null -w '%{http_code}' -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' -d '{"email":"nobody@example.com","password":"wrong-password"}' "$GW/auth/v1/token?grant_type=password")" 400
 
 EMAIL="smoke-$(date +%s)@example.com"; PASS="Smoke-$(openssl rand -hex 8)"

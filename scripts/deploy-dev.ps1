@@ -12,6 +12,7 @@ Write-Host "Deploying to sentinel..." -ForegroundColor Cyan
 scp -r dist/* sentinel-admin@100.69.34.6:/opt/docker/pool-tracker-dev/dist/
 if ($LASTEXITCODE -ne 0) { Write-Host "Deploy failed" -ForegroundColor Red; exit 1 }
 
-ssh sentinel-admin@100.69.34.6 "docker exec pool-tracker-dev nginx -s reload"
+# scp from Windows can leave new folders owner-only, which nginx answers with 403
+ssh sentinel-admin@100.69.34.6 "chmod -R a+rX /opt/docker/pool-tracker-dev/dist/ && docker exec pool-tracker-dev nginx -s reload 2>/dev/null"
 
 Write-Host "Done -> https://pooldev.simsey.co.nz" -ForegroundColor Green
