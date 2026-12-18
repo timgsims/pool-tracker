@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts'
 import { supabase } from '../../lib/supabase'
 import { orderedMatch } from '../../lib/matchUtils'
@@ -11,10 +11,8 @@ import { computeElo, buildEloStandings, PROVISIONAL_THRESHOLD } from '../../lib/
 import LoadingSpinner from '../../components/ui/LoadingSpinner'
 import EmptyState from '../../components/ui/EmptyState'
 import Avatar from '../../components/ui/Avatar'
-
-const PLAYER_COLORS = [
-  '#22c55e', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#f97316',
-]
+import { buildPlayerColors } from '../../lib/playerColors'
+import { PairPicker, FaceOff, H2HGraph, busiestPair } from '../../components/h2h/HeadToHead'
 
 const formatDate = formatDateShort
 
@@ -22,11 +20,7 @@ function TabButton({ active, onClick, children }) {
   return (
     <button
       onClick={onClick}
-      className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap -mb-px ${
-        active
-          ? 'border-pool-accent text-slate-100'
-          : 'border-transparent text-slate-500 hover:text-slate-300'
-      }`}
+      className={`pill-tab ${active ? 'pill-tab-active' : 'hover:text-slate-200'}`}
     >
       {children}
     </button>
@@ -122,9 +116,18 @@ function ChartTooltip({ active, payload }) {
   )
 }
 
+function Tile({ big, label }) {
+  return (
+    <div className="stat-tile px-4 py-3.5 min-w-0">
+      <p className="text-2xl font-bold text-slate-100 tabular-nums truncate">{big}</p>
+      <p className="text-slate-400 text-xs mt-0.5 truncate">{label}</p>
+    </div>
+  )
+}
+
 // ─── Leaderboard tab ──────────────────────────────────────────────────────────
 
-function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap }) {
+function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap, colours }) {
   if (standings.length === 0) {
     return (
       <EmptyState
@@ -147,7 +150,8 @@ function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap }) {
         <td>
           <Link
             to={`/player/${row.player_id}`}
-            className="flex items-center gap-2 font-semibold text-slate-100 hover:text-pool-accent transition-colors"
+            className="flex items-center gap-2 font-semibold hover:opacity-80 transition-opacity"
+            style={{ color: colours[row.player_id] }}
           >
             <Avatar name={row.player_name} src={playerAvatars[row.player_id]} size="sm" />
             {nameMap[row.player_id] ?? row.player_name}
@@ -220,7 +224,7 @@ function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap }) {
 
 // ─── Head-to-Head tab ─────────────────────────────────────────────────────────
 
-function H2HTab({ players, h2hData, nameMap, playerAvatars = {}, activeSeason }) {
+function H2HTab({ players, h2hData, nameMap, playerAvatars = {}, activeSeason, pair, setPair, yearMatches, colours, playerStreaks }) {
   const [expanded, setExpanded] = useState(null)
   const [matchHistory, setMatchHistory] = useState({})
 
@@ -250,6 +254,11 @@ function H2HTab({ players, h2hData, nameMap, playerAvatars = {}, activeSeason })
 
   return (
     <div className="space-y-6">
+      <PairPicker players={players} nameMap={nameMap} a={pair[0]} b={pair[1]} onChange={setPair} />
+      <FaceOff a={pair[0]} b={pair[1]} matches={yearMatches} standings={players} nameMap={nameMap}
+        colours={colours} avatars={playerAvatars} streaks={playerStreaks} />
+
+      <p className="section-header !mb-0 pt-2">Everyone vs everyone</p>
       {/* Matrix */}
       <div className="card overflow-x-auto">
         <table className="table-base min-w-full">
@@ -444,7 +453,7 @@ function H2HTab({ players, h2hData, nameMap, playerAvatars = {}, activeSeason })
 
 // ─── Season graph tab ─────────────────────────────────────────────────────────
 
-function SeasonTab({ standings, yearMatches, activeSeason }) {
+function SeasonTab({ standings, yearMatches, activeSeason, nameMap, colours, pair, setPair }) {
   if (!yearMatches.length) {
     return (
       <EmptyState
@@ -460,45 +469,63 @@ function SeasonTab({ standings, yearMatches, activeSeason }) {
     : formatDate(yearMatches[0]?.played_at)
   const { points: data, monthTicks, monthLabels } = buildSeasonData(yearMatches, standings, startLabel)
 
+  const totals = data[data.length - 1]
+  const byWins = [...standings].sort((x, y) => (totals[y.player_name] ?? 0) - (totals[x.player_name] ?? 0))
+
   return (
-    <div className="space-y-4">
-      <p className="section-header">Cumulative Wins — {seasonName}</p>
-      <div className="card p-4 pt-6">
-        <ResponsiveContainer width="100%" height={280}>
-          <LineChart data={data} margin={{ top: 5, right: 16, left: -16, bottom: 5 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
-            <XAxis
-              dataKey="idx"
-              type="number"
-              domain={[0, data.length - 1]}
-              ticks={monthTicks}
-              tickFormatter={idx => monthLabels[idx] ?? ''}
-              tick={{ fill: '#64748b', fontSize: 10 }}
-            />
-            <YAxis
-              tick={{ fill: '#64748b', fontSize: 10 }}
-              allowDecimals={false}
-              width={36}
-            />
-            <Tooltip content={<ChartTooltip />} />
-            <Legend
-              wrapperStyle={{ fontSize: 12, paddingTop: 12 }}
-              formatter={value => <span style={{ color: '#94a3b8' }}>{value}</span>}
-            />
-            {standings.map((p, i) => (
-              <Line
-                key={p.player_id}
-                type="monotone"
-                dataKey={p.player_name}
-                stroke={PLAYER_COLORS[i % PLAYER_COLORS.length]}
-                strokeWidth={2}
-                dot={false}
-                activeDot={{ r: 4, strokeWidth: 0 }}
+    <div className="space-y-8">
+      <div>
+        <p className="section-header">Cumulative wins · {seasonName}</p>
+        <div className="card p-4 pt-5">
+          <ResponsiveContainer width="100%" height={280}>
+            <LineChart data={data} margin={{ top: 5, right: 12, left: -8, bottom: 6 }}>
+              <CartesianGrid stroke="#242424" vertical={false} />
+              <XAxis
+                dataKey="idx"
+                type="number"
+                domain={[0, data.length - 1]}
+                ticks={monthTicks}
+                tickFormatter={idx => monthLabels[idx] ?? ''}
+                tick={{ fill: '#64748b', fontSize: 11 }}
+                tickLine={false}
+                axisLine={{ stroke: '#2a2a2a' }}
               />
+              <YAxis tick={{ fill: '#64748b', fontSize: 11 }} allowDecimals={false} width={36} tickLine={false} axisLine={false} />
+              <Tooltip content={<ChartTooltip />} />
+              {standings.map(p => (
+                <Line
+                  key={p.player_id}
+                  type="monotone"
+                  dataKey={p.player_name}
+                  name={nameMap[p.player_id] ?? p.player_name}
+                  stroke={colours[p.player_id]}
+                  strokeWidth={2.5}
+                  dot={false}
+                  activeDot={{ r: 4, strokeWidth: 0 }}
+                  isAnimationActive={false}
+                />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 justify-center mt-3 px-1">
+            {byWins.map(p => (
+              <span key={p.player_id} className="flex items-center gap-1.5 text-sm">
+                <span className="w-2.5 h-2.5 rounded-full" style={{ background: colours[p.player_id] }} />
+                <span className="text-slate-300">{nameMap[p.player_id]}</span>
+                <span className="text-slate-500 tabular-nums">{totals[p.player_name] ?? 0}</span>
+              </span>
             ))}
-          </LineChart>
-        </ResponsiveContainer>
+          </div>
+        </div>
       </div>
+
+      {pair.length === 2 && <div>
+        <p className="section-header">Head to head · {seasonName}</p>
+        <div className="card p-4 space-y-4">
+          <PairPicker players={standings} nameMap={nameMap} a={pair[0]} b={pair[1]} onChange={setPair} />
+          <H2HGraph a={pair[0]} b={pair[1]} matches={yearMatches} nameMap={nameMap} colours={colours} />
+        </div>
+      </div>}
     </div>
   )
 }
@@ -516,6 +543,8 @@ export default function Home() {
   const [playerAvatars, setPlayerAvatars] = useState({})
   const [nameMap, setNameMap] = useState({})
   const [eloDeltas, setEloDeltas] = useState({})
+  const [colours, setColours] = useState({})
+  const [pair, setPair] = useState([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -540,13 +569,13 @@ export default function Home() {
 
         supabase
           .from('matches')
-          .select('id, played_at, player1_id, player2_id, winner_id, tournament_id')
+          .select('id, played_at, player1_id, player2_id, winner_id, tournament_id, games(winner_id)')
           .not('winner_id', 'is', null)
           .order('played_at', { ascending: false }),
 
         supabase
           .from('players')
-          .select('id, name, avatar_url'),
+          .select('id, name, avatar_url, created_at'),
       ])
 
       const allTimeMatches = allTime ?? []
@@ -591,7 +620,10 @@ export default function Home() {
       setActiveSeason(season ?? null)
       setStandings(sorted)
       setRecentMatches(seasonRecent)
-      setH2hData(computeH2HFromMatches(seasonMatches))
+      const h2h = computeH2HFromMatches(seasonMatches)
+      setH2hData(h2h)
+      setPair(busiestPair(h2h, sorted))
+      setColours(buildPlayerColors(playerList))
       setYearMatches(seasonMatchesAsc)
       setPlayerStreaks(streaks)
       setPlayerAvatars(avatars)
@@ -605,19 +637,36 @@ export default function Home() {
   if (loading) return <LoadingSpinner />
 
   const n = id => nameMap[id] ?? ''
+  const leader = standings.find(s => !s.isProvisional) ?? standings[0]
+  const hot = Object.entries(playerStreaks)
+    .filter(([, s]) => s.type === 'W' && s.count > 0)
+    .map(([id, s]) => ({ id, count: s.count }))
+    .sort((x, y) => y.count - x.count)[0]
+  const lastPlayed = yearMatches[yearMatches.length - 1]?.played_at
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
 
       {/* Page header */}
       <div>
-        <p className="section-header">{activeSeason ? `Season — ${activeSeason.name}` : 'All Time'}</p>
-        <h1 className="text-3xl font-bold text-slate-100">Leaderboard</h1>
-        <p className="text-slate-500 text-xs font-semibold uppercase tracking-widest mt-1">Best-of-3 Matches</p>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-3xl font-bold text-slate-100">Leaderboard</h1>
+          <span className="text-xs text-slate-400 bg-pool-card border border-white/[0.06] rounded-full px-3 py-1.5 whitespace-nowrap">
+            {activeSeason ? activeSeason.name : 'All time'} · Best of 3
+          </span>
+        </div>
+        {leader && (
+          <div className="grid grid-cols-2 gap-3 mt-5">
+            <Tile big={yearMatches.length} label="Matches played" />
+            <Tile big={<span style={{ color: colours[leader.player_id] }}>{n(leader.player_id)}</span>} label={`Top of the table · ${leader.rating}`} />
+            <Tile big={hot ? <span className="win-text">W{hot.count}</span> : '—'} label={hot ? `Hottest streak · ${n(hot.id)}` : 'No win streaks yet'} />
+            <Tile big={lastPlayed ? formatDate(lastPlayed) : '—'} label="Last played" />
+          </div>
+        )}
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-pool-border flex gap-0">
+      <div className="pill-tabs">
         <TabButton active={tab === 'leaderboard'} onClick={() => setTab('leaderboard')}>
           Overall
         </TabButton>
@@ -625,7 +674,7 @@ export default function Home() {
           Head to Head
         </TabButton>
         <TabButton active={tab === 'season'} onClick={() => setTab('season')}>
-          Season Graph
+          Graphs
         </TabButton>
       </div>
 
@@ -636,10 +685,13 @@ export default function Home() {
           playerStreaks={playerStreaks}
           playerAvatars={playerAvatars}
           nameMap={nameMap}
+          colours={colours}
         />
       )}
-      {tab === 'h2h' && <H2HTab players={standings} h2hData={h2hData} nameMap={nameMap} playerAvatars={playerAvatars} activeSeason={activeSeason} />}
-      {tab === 'season' && <SeasonTab standings={standings} yearMatches={yearMatches} activeSeason={activeSeason} />}
+      {tab === 'h2h' && <H2HTab players={standings} h2hData={h2hData} nameMap={nameMap} playerAvatars={playerAvatars} activeSeason={activeSeason}
+        pair={pair} setPair={setPair} yearMatches={yearMatches} colours={colours} playerStreaks={playerStreaks} />}
+      {tab === 'season' && <SeasonTab standings={standings} yearMatches={yearMatches} activeSeason={activeSeason}
+        nameMap={nameMap} colours={colours} pair={pair} setPair={setPair} />}
 
       {/* Recent results — only on Overall tab */}
       {tab === 'leaderboard' && (

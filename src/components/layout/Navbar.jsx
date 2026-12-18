@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import Avatar from '../ui/Avatar'
 
@@ -20,6 +20,10 @@ const NAV_LINKS = [
 export default function Navbar() {
   const { isAuthenticated, isAdmin, isPlayer, signOut, linkedPlayerName, linkedPlayerAvatar, user } = useAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const here = pathname.startsWith('/admin') ? 'Admin'
+    : pathname.startsWith('/player/') ? 'Player'
+    : [...NAV_LINKS].reverse().find(l => (l.end ? pathname === l.to : pathname.startsWith(l.to)))?.label ?? ''
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef(null)
 
@@ -43,25 +47,28 @@ export default function Navbar() {
           Development Environment
         </div>
       )}
-      <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+      <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
 
         {/* Logo — dropdown trigger */}
-        <div ref={menuRef} className="relative shrink-0">
+        <div ref={menuRef} className="relative min-w-0">
           <button
             onClick={() => setMenuOpen(v => !v)}
-            className="flex items-center gap-2 focus:outline-none"
+            className="flex items-center gap-3 focus:outline-none text-left"
             aria-label="Navigation menu"
           >
-            <img
-              src={`${import.meta.env.BASE_URL}icon-white-bg.png`}
-              alt="Pool Tracker"
-              className="h-8 w-auto rounded"
-            />
-            <span className="text-slate-400 text-xs font-semibold tracking-widest uppercase">Menu</span>
+            <span className="w-11 h-11 rounded-xl bg-pool-card border border-white/[0.06] flex items-center justify-center shrink-0">
+              <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="w-7 h-7 rounded-md" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-slate-100 font-bold text-[15px] leading-tight truncate">8-Ball Pool Tracker</span>
+              <span className="flex items-center gap-1 text-slate-400 text-xs font-medium leading-tight mt-0.5">
+                {here || 'Menu'} <span className={`text-[10px] transition-transform ${menuOpen ? 'rotate-180' : ''}`}>▾</span>
+              </span>
+            </span>
           </button>
 
           {menuOpen && (
-            <div className="absolute top-full left-0 mt-2 bg-pool-card border border-pool-border rounded-xl shadow-xl py-1.5 z-50 min-w-44">
+            <div className="absolute top-full left-0 mt-2 bg-pool-card border border-pool-border rounded-2xl shadow-xl py-1.5 z-50 min-w-52">
               {NAV_LINKS.map(({ to, label, end }) => (
                 <NavLink
                   key={to}
