@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { buildDisplayNames } from '../../lib/nameUtils'
 import { computeEloRatings, buildEloStandings } from '../../lib/eloUtils'
@@ -616,12 +617,22 @@ function TournamentBreakdownView({ tournament, matches, nameMap }) {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
+// A fixed page from the address, e.g. #/dashboard?view=season (HomeLab's garage screen, Dec 2026). No view,
+// or "cycle", rotates as before. Tournament mode maps each name to its closest page.
+const PIN = {
+  bo3: { recent: 0, day: 1, season: 2 },
+  tournament: { recent: 1, day: 2, season: 0, bracket: 0, results: 1, standings: 2, breakdown: 3 },
+}
+
 export default function Dashboard() {
+  const [searchParams] = useSearchParams()
   const [data, setData] = useState(null)
   const [currentView, setCurrentView] = useState(0)
   const [lastRefresh, setLastRefresh] = useState(null)
   const numViewsRef = useRef(3)
   const intervalRef = useRef(null)
+  const pinName = searchParams.get('view')
+  const pinned = data && pinName && pinName !== 'cycle' ? PIN[data.mode]?.[pinName] : undefined
 
   const startInterval = useCallback(() => {
     if (intervalRef.current) clearInterval(intervalRef.current)
@@ -630,8 +641,8 @@ export default function Dashboard() {
 
   const goToView = useCallback((i) => {
     setCurrentView(i)
-    startInterval()
-  }, [startInterval])
+    if (pinned === undefined) startInterval()
+  }, [startInterval, pinned])
 
   const loadData = useCallback(async () => {
     const { data: cfg } = await supabase
@@ -703,9 +714,14 @@ export default function Dashboard() {
   }, [loadData])
 
   useEffect(() => {
+    if (pinned !== undefined) {   // fixed on one page: no rotating
+      clearInterval(intervalRef.current)
+      setCurrentView(pinned)
+      return
+    }
     startInterval()
     return () => clearInterval(intervalRef.current)
-  }, [startInterval])
+  }, [startInterval, pinned])
 
   if (!data) {
     return (
@@ -769,13 +785,15 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Progress bar */}
+          {/* Progress bar (not while fixed on one page) */}
           <div className="h-0.5 bg-pool-border overflow-hidden shrink-0">
-            <div
-              key={currentView}
-              className="h-full bg-pool-accent"
-              style={{ animation: `dashboardProgress ${SLIDE_MS}ms linear forwards` }}
-            />
+            {pinned === undefined && (
+              <div
+                key={currentView}
+                className="h-full bg-pool-accent"
+                style={{ animation: `dashboardProgress ${SLIDE_MS}ms linear forwards` }}
+              />
+            )}
           </div>
 
           {/* Bottom bar */}
