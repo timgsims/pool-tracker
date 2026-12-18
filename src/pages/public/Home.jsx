@@ -127,7 +127,7 @@ function Tile({ big, label }) {
 
 // ─── Leaderboard tab ──────────────────────────────────────────────────────────
 
-function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap, colours }) {
+function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap, colours, allTime = false }) {
   if (standings.length === 0) {
     return (
       <EmptyState
@@ -137,8 +137,11 @@ function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap, colo
     )
   }
 
-  const established = standings.filter(s => !s.isProvisional)
-  const provisional = standings.filter(s => s.isProvisional)
+  // All time is ranked by wins (then win %): a rating that favours recent form suits a season, not a career
+  const pct = r => (r.wins + r.losses ? r.wins / (r.wins + r.losses) : 0)
+  const ordered = allTime ? [...standings].sort((a, b) => b.wins - a.wins || pct(b) - pct(a)) : standings
+  const established = ordered.filter(s => !s.isProvisional)
+  const provisional = ordered.filter(s => s.isProvisional)
 
   const PlayerRow = ({ row, rank }) => {
     const stk = playerStreaks[row.player_id]
@@ -161,7 +164,7 @@ function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap, colo
         <td className="text-center loss-text tabular-nums">{row.losses}</td>
         <td className="text-center text-slate-500 tabular-nums hidden sm:table-cell">{row.matchesPlayed}</td>
         <td className="text-center font-mono text-sm tabular-nums">
-          {stk?.count > 0 ? (
+          {allTime ? <span className="text-slate-300">{Math.round(100 * pct(row))}%</span> : stk?.count > 0 ? (
             <span className={stk.type === 'W' ? 'win-text' : 'loss-text'}>{stk.type}{stk.count}</span>
           ) : <span className="text-slate-700">—</span>}
         </td>
@@ -177,7 +180,7 @@ function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap, colo
 
   return (
     <div className="space-y-4">
-      <p className="section-header">Player Ranking</p>
+      <p className="section-header">{allTime ? 'All-time ranking · every season' : 'Player Ranking'}</p>
       <div className="card overflow-x-auto">
         <table className="table-base">
           <colgroup>
@@ -196,7 +199,7 @@ function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap, colo
               <th className="text-center">W</th>
               <th className="text-center">L</th>
               <th className="text-center hidden sm:table-cell">GP</th>
-              <th className="text-center">Strk</th>
+              <th className="text-center">{allTime ? 'Win%' : 'Strk'}</th>
               <th className="text-right pr-5">Rating</th>
             </tr>
           </thead>
@@ -206,7 +209,7 @@ function LeaderboardTab({ standings, playerStreaks, playerAvatars, nameMap, colo
               <>
                 <tr>
                   <td colSpan={7} className="pl-5 pt-3 pb-1.5 text-xs text-slate-600 border-t border-pool-border/40">
-                    Provisional — fewer than {PROVISIONAL_THRESHOLD} matches this season
+                    Provisional — fewer than {PROVISIONAL_THRESHOLD} matches {allTime ? 'in total' : 'this season'}
                   </td>
                 </tr>
                 {provisional.map(row => <PlayerRow key={row.player_id} row={row} rank={null} />)}
@@ -544,6 +547,8 @@ export default function Home() {
   const [nameMap, setNameMap] = useState({})
   const [eloDeltas, setEloDeltas] = useState({})
   const [colours, setColours] = useState({})
+  const [allTimeStandings, setAllTimeStandings] = useState([])
+  const [allTimeStreaks, setAllTimeStreaks] = useState({})
   const [pair, setPair] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -622,6 +627,11 @@ export default function Home() {
       setRecentMatches(seasonRecent)
       const h2h = computeH2HFromMatches(seasonMatches)
       setH2hData(h2h)
+      // All time: every season (tournaments count toward Elo, as in the season table)
+      const allAsc = [...allTimeMatches].sort((a, b) => a.played_at.localeCompare(b.played_at))
+      const allSorted = buildEloStandings(computeElo(allAsc).ratings, playerList)
+      setAllTimeStandings(allSorted)
+      setAllTimeStreaks(computeAllStreaks(nonTournamentMatches, allSorted.map(s => s.player_id)))
       setPair(busiestPair(h2h, sorted))
       setColours(buildPlayerColors(playerList))
       setYearMatches(seasonMatchesAsc)
@@ -668,8 +678,13 @@ export default function Home() {
       {/* Tabs */}
       <div className="pill-tabs">
         <TabButton active={tab === 'leaderboard'} onClick={() => setTab('leaderboard')}>
-          Overall
+          {activeSeason ? 'Season' : 'Overall'}
         </TabButton>
+        {activeSeason && (
+          <TabButton active={tab === 'alltime'} onClick={() => setTab('alltime')}>
+            All time
+          </TabButton>
+        )}
         <TabButton active={tab === 'h2h'} onClick={() => setTab('h2h')}>
           Head to Head
         </TabButton>
@@ -686,6 +701,16 @@ export default function Home() {
           playerAvatars={playerAvatars}
           nameMap={nameMap}
           colours={colours}
+        />
+      )}
+      {tab === 'alltime' && (
+        <LeaderboardTab
+          standings={allTimeStandings}
+          playerStreaks={allTimeStreaks}
+          playerAvatars={playerAvatars}
+          nameMap={nameMap}
+          colours={colours}
+          allTime
         />
       )}
       {tab === 'h2h' && <H2HTab players={standings} h2hData={h2hData} nameMap={nameMap} playerAvatars={playerAvatars} activeSeason={activeSeason}

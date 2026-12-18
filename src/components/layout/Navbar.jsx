@@ -41,7 +41,7 @@ export default function Navbar() {
   }
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-pool-border bg-pool-surface/95 backdrop-blur-sm">
+    <nav className="sticky top-0 z-50 border-b border-pool-border bg-pool-surface">
       {isTest && (
         <div className="bg-orange-500 text-white text-xs font-bold text-center py-1 tracking-widest uppercase">
           Development Environment
