@@ -6,6 +6,7 @@ import { computeEloRatings } from '../../lib/eloUtils'
 import LoadingSpinner from '../../components/ui/LoadingSpinner'
 import { usePlayerColours } from '../../lib/playerColors'
 import Avatar from '../../components/ui/Avatar'
+import { playNight } from '../../lib/playNight'
 
 // ─── Computation helpers ──────────────────────────────────────────────────────
 
@@ -96,7 +97,7 @@ function computeOverallRecords(allStats, playerIds, matches, h2hData) {
 
   const dateCounts = {}
   for (const m of matches) {
-    const d = m.played_at.slice(0, 10)
+    const d = playNight(m.played_at)   // NZ game night, not the UTC date
     dateCounts[d] = (dateCounts[d] || 0) + 1
   }
   const busiestEntry = Object.entries(dateCounts).sort((a, b) => b[1] - a[1])[0]

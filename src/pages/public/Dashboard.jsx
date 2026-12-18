@@ -752,7 +752,8 @@ export default function Dashboard() {
       const avatarMap = Object.fromEntries(allPlayers.map(p => [p.id, p.avatar_url]))
       setData({ mode: 'tournament', tournament, matches: matches ?? [], rounds: rounds ?? [], nameMap: buildDisplayNames(allPlayers), avatarMap })
     } else {
-      const todayStr = new Date().toISOString().slice(0, 10)
+      // Tonight's game night in NZ time (played_at is UTC; the UTC date kept last night's games on "Today" until 1 pm NZ).
+      const tonight = playNight(new Date().toISOString())
       const [{ data: season }, { data: allMatches }, { data: players }] = await Promise.all([
         supabase.from('seasons').select('id, name, start_date, end_date').eq('is_active', true).maybeSingle(),
         supabase.from('matches')
@@ -766,7 +767,7 @@ export default function Dashboard() {
       const activePlayers = (players ?? []).filter(p => p.active)
 
       const nonTournament = (allMatches ?? []).filter(m => !m.tournament_id)
-      const todayMatches = nonTournament.filter(m => m.played_at.slice(0, 10) === todayStr)
+      const todayMatches = nonTournament.filter(m => playNight(m.played_at) === tonight)
 
       let seasonMatches = nonTournament
       if (season) {

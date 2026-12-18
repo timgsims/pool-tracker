@@ -4,6 +4,14 @@ All notable changes to Pool Tracker are recorded here, grouped by release.
 
 ---
 
+## v2.4.2 — 2026-12-19
+
+### Fixed
+- The garage screen's Today's Standings now clears overnight. It went by the UTC date, so the previous night's games stayed on it until 1pm the next day
+- Busiest day on the Stats page counts each game night in New Zealand time
+
+---
+
 ## v2.4.1 — 2026-12-19
 
 ### Changed
