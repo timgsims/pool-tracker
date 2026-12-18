@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { buildDisplayNames } from '../../lib/nameUtils'
 import { computeEloRatings } from '../../lib/eloUtils'
+import { usePlayerColours } from '../../lib/playerColors'
 import Avatar from '../../components/ui/Avatar'
 import LoadingSpinner from '../../components/ui/LoadingSpinner'
 
 export default function Players() {
+  const colours = usePlayerColours()
   const [players, setPlayers] = useState([])
   const [stats, setStats] = useState({})
   const [eloRatings, setEloRatings] = useState({})
@@ -85,7 +87,7 @@ export default function Players() {
                       className="flex items-center gap-3 font-semibold text-slate-100 hover:text-pool-accent transition-colors"
                     >
                       <Avatar name={p.name} src={p.avatar_url} size="sm" />
-                      {nameMap[p.id] ?? p.name}
+                      <span style={{ color: colours[p.id] }}>{nameMap[p.id] ?? p.name}</span>
                     </Link>
                   </td>
                   <td className="text-center win-text tabular-nums text-sm">

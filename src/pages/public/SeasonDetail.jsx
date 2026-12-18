@@ -141,16 +141,12 @@ export default function SeasonDetail() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-pool-border">
+      <div className="pill-tabs">
         {TABS.map(t => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              tab === t
-                ? 'border-pool-accent text-slate-100'
-                : 'border-transparent text-slate-500 hover:text-slate-300'
-            }`}
+            className={`pill-tab ${tab === t ? 'pill-tab-active' : ''}`}
           >
             {t}
           </button>
