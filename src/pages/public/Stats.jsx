@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { buildDisplayNames } from '../../lib/nameUtils'
 import { computeEloRatings } from '../../lib/eloUtils'
 import LoadingSpinner from '../../components/ui/LoadingSpinner'
+import { usePlayerColours } from '../../lib/playerColors'
 import Avatar from '../../components/ui/Avatar'
 
 // ─── Computation helpers ──────────────────────────────────────────────────────
@@ -108,13 +109,13 @@ function computeOverallRecords(allStats, playerIds, matches, h2hData) {
 
 // ─── UI helpers ───────────────────────────────────────────────────────────────
 
-function RecordCard({ label, name, nameId, value, valueCls = 'text-pool-accent', sub }) {
+function RecordCard({ label, name, nameId, value, valueCls = 'text-pool-accent', sub, colour }) {
   return (
     <div className="card p-4 flex flex-col">
       <p className="section-header">{label}</p>
       <div className="mt-auto pt-1.5 space-y-0.5">
         {nameId
-          ? <Link to={`/player/${nameId}`} className="text-slate-100 font-semibold text-sm hover:text-pool-accent transition-colors block">{name}</Link>
+          ? <Link to={`/player/${nameId}`} className="text-slate-100 font-semibold text-sm hover:opacity-80 transition-opacity block" style={{ color: colour }}>{name}</Link>
           : name && <p className="text-slate-100 font-semibold text-sm">{name}</p>
         }
         <p className={`text-2xl font-bold tabular-nums ${valueCls}`}>{value}</p>
@@ -148,6 +149,7 @@ function LastTenBadges({ results, size = 'md' }) {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function Stats() {
+  const colours = usePlayerColours()
   const [loading, setLoading] = useState(true)
   const [rawMatches, setRawMatches] = useState([])
   const [allSeasons, setAllSeasons] = useState([])
@@ -271,16 +273,12 @@ export default function Stats() {
 
       {/* Season selector */}
       {viewOptions.length > 1 && (
-        <div className="flex items-center gap-1 p-1 bg-pool-elevated rounded-lg w-fit">
+        <div className="pill-tabs">
           {viewOptions.map(opt => (
             <button
               key={opt.value}
               onClick={() => setSelectedView(opt.value)}
-              className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                selectedView === opt.value
-                  ? 'bg-pool-card text-slate-100 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-300'
-              }`}
+              className={`pill-tab ${selectedView === opt.value ? 'pill-tab-active' : ''}`}
             >
               {opt.label}
             </button>
@@ -303,6 +301,7 @@ export default function Stats() {
                   label="Most Matches"
                   name={n(records.mostId)}
                   nameId={records.mostId}
+                  colour={colours[records.mostId]}
                   value={allStats[records.mostId].total}
                   valueCls="text-slate-300"
                 />
@@ -313,6 +312,7 @@ export default function Stats() {
                   label="Least Matches"
                   name={n(records.leastId)}
                   nameId={records.leastId}
+                  colour={colours[records.leastId]}
                   value={allStats[records.leastId].total}
                   valueCls="text-slate-400"
                 />
@@ -323,6 +323,7 @@ export default function Stats() {
                   label="Longest Win Streak"
                   name={n(dateRecords.longestWin.id)}
                   nameId={dateRecords.longestWin.id}
+                  colour={colours[dateRecords.longestWin.id]}
                   value={`W${dateRecords.longestWin.count}`}
                   valueCls="win-text"
                 />
@@ -333,6 +334,7 @@ export default function Stats() {
                   label="Longest Loss Streak"
                   name={n(dateRecords.longestLoss.id)}
                   nameId={dateRecords.longestLoss.id}
+                  colour={colours[dateRecords.longestLoss.id]}
                   value={`L${dateRecords.longestLoss.count}`}
                   valueCls="loss-text"
                 />
@@ -365,6 +367,7 @@ export default function Stats() {
                   label="Best Win Rate"
                   name={n(bo3Records.bestWinRate.id)}
                   nameId={bo3Records.bestWinRate.id}
+                  colour={colours[bo3Records.bestWinRate.id]}
                   value={`${(bo3Records.bestWinRate.pct * 100).toFixed(0)}%`}
                   valueCls="text-pool-accent"
                   sub="min. 3 matches"
@@ -376,6 +379,7 @@ export default function Stats() {
                   label="Most Comeback Wins"
                   name={n(bo3Records.mostComebacks.id)}
                   nameId={bo3Records.mostComebacks.id}
+                  colour={colours[bo3Records.mostComebacks.id]}
                   value={bo3Records.mostComebacks.count}
                   valueCls="text-slate-300"
                   sub="Won after losing game 1"
@@ -431,7 +435,7 @@ export default function Stats() {
                               className="flex items-center gap-2 hover:text-pool-accent transition-colors min-w-0"
                             >
                               <Avatar name={p.name} src={p.avatar_url} size="sm" />
-                              <span className="truncate">{n(p.id)}</span>
+                              <span className="truncate" style={{ color: colours[p.id] }}>{n(p.id)}</span>
                             </Link>
                           </div>
                         </td>

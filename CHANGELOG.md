@@ -4,6 +4,22 @@ All notable changes to Pool Tracker are recorded here, grouped by release.
 
 ---
 
+## v2.4.0 — 2026-12-18
+
+### Added
+- Head to Head tab: pick any two players to see who leads, season stats side by side and every match between them
+- Head-to-head graph under the season graph, showing the running score between two players
+- All time tab on the leaderboard: every season, ranked by wins
+- Four quick stats at the top of the leaderboard: matches played, top of the table, hottest streak, last played
+- Garage screen: a Season Graph page with the biggest rivalry beside it, and today's matches under Today's Standings
+
+### Changed
+- Fresh look: rounder cards, pill-shaped tabs, and a header that shows which page you're on
+- Every player has their own colour, used for their name and graph line everywhere (Tim is blue)
+- "Season" tab on the leaderboard is now "Graphs"
+
+---
+
 ## v2.3.2 — 2026-11-04
 
 ### Changed

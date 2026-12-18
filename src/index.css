@@ -51,8 +51,25 @@
 }
 
 @layer components {
+  /* Design refresh (Dec 2026), after the F1 app: softer, rounder cards with no hard outline */
   .card {
-    @apply bg-pool-card rounded-xl border border-pool-border;
+    @apply bg-pool-card rounded-2xl border border-white/[0.04];
+  }
+
+  /* Big-number tile (the F1 app's stat boxes) */
+  .stat-tile {
+    @apply bg-pool-card rounded-2xl border border-white/[0.04];
+  }
+
+  /* Pill tabs: the selected one is filled in the felt green */
+  .pill-tabs {
+    @apply flex gap-1 p-1 bg-pool-surface rounded-full border border-white/[0.05] overflow-x-auto;
+  }
+  .pill-tab {
+    @apply flex-1 px-2.5 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors text-slate-400;
+  }
+  .pill-tab-active {
+    @apply bg-pool-accent-muted text-green-300;
   }
 
   .btn-primary {
@@ -84,9 +101,12 @@
   }
 
   .select {
-    @apply bg-pool-surface border border-pool-border rounded-lg px-3 py-2.5
+    @apply bg-pool-surface border border-pool-border rounded-xl px-3 py-2.5 text-base
            text-slate-100 focus:outline-none focus:border-pool-accent focus:ring-1 focus:ring-pool-accent
-           transition-colors w-full appearance-none cursor-pointer;
+           transition-colors w-full appearance-none cursor-pointer pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%2394a3b8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.85rem center;
   }
 
   .label {

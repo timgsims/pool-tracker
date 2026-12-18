@@ -3,7 +3,11 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { buildDisplayNames } from '../../lib/nameUtils'
 import { computeEloRatings, buildEloStandings } from '../../lib/eloUtils'
+import {
+  LineChart, Line, XAxis, YAxis, CartesianGrid, ResponsiveContainer,
+} from 'recharts'
 import Avatar from '../../components/ui/Avatar'
+import { buildPlayerColors } from '../../lib/playerColors'
 import BracketView from '../../components/tournament/BracketView'
 
 const NZ_TZ = 'Pacific/Auckland'
@@ -102,20 +106,26 @@ function LastTenBadges({ results }) {
 }
 
 // ─── Shared header ────────────────────────────────────────────────────────────
+// Design refresh (Dec 2026), after the F1 app: icon tile, small app name over a big title, a pill, the clock.
 
-function ViewHeader({ title, subtitle, clock }) {
+function ViewHeader({ title, subtitle, clock, pill }) {
   return (
-    <div className="flex items-start justify-between mb-8 shrink-0">
-      <div>
-        <p className="text-pool-accent text-sm font-bold tracking-widest uppercase mb-1">{subtitle}</p>
-        <h2 className="text-5xl font-bold text-slate-100 leading-tight">{title}</h2>
-      </div>
-      {clock && (
-        <div className="text-right">
-          <p className="text-slate-600 text-xs font-semibold uppercase tracking-widest mb-1">Current Time</p>
-          <p className="text-slate-500 text-5xl font-bold font-mono tabular-nums">{clock}</p>
+    <div className="flex items-center justify-between mb-7 shrink-0">
+      <div className="flex items-center gap-5">
+        <span className="w-16 h-16 rounded-2xl bg-pool-card border border-white/[0.06] flex items-center justify-center shrink-0">
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="w-11 h-11 rounded-lg" />
+        </span>
+        <div>
+          <p className="text-slate-400 text-lg font-semibold">8-Ball Pool Tracker · <span className="text-green-400">{subtitle}</span></p>
+          <h2 className="text-5xl font-bold text-slate-100 leading-tight">{title}</h2>
         </div>
-      )}
+      </div>
+      <div className="flex items-center gap-6">
+        {pill && (
+          <span className="text-slate-300 text-xl bg-pool-card border border-white/[0.06] rounded-full px-5 py-2">{pill}</span>
+        )}
+        {clock && <p className="text-slate-300 text-6xl font-bold tabular-nums">{clock}</p>}
+      </div>
     </div>
   )
 }
@@ -133,46 +143,79 @@ function useClock() {
   return clock
 }
 
+function BigTile({ big, label }) {
+  return (
+    <div className="stat-tile px-7 py-5 min-w-0">
+      <p className="text-5xl font-bold text-slate-100 tabular-nums truncate leading-tight">{big}</p>
+      <p className="text-slate-400 text-xl mt-1 truncate">{label}</p>
+    </div>
+  )
+}
+
+const Name = ({ id, nameMap, colours, dim, className = '' }) => (
+  <span className={`font-bold truncate ${className}`} style={{ color: colours?.[id] ?? '#e2e8f0', opacity: dim ? 0.55 : 1 }}>
+    {nameMap[id] ?? '—'}
+  </span>
+)
+
+function GameChips({ seq }) {
+  if (!seq) return null
+  return (
+    <span className="flex gap-1.5">
+      {seq.split('-').map((r, i) => (
+        <span key={i} className={`w-3 h-3 rounded-full ${r === 'W' ? 'bg-pool-win' : 'bg-pool-loss/70'}`} />
+      ))}
+    </span>
+  )
+}
+
 // ─── Bo3 views ────────────────────────────────────────────────────────────────
 
-function RecentResultsView({ matches, nameMap, avatarMap }) {
+function ResultCard({ m, nameMap, avatarMap, colours, timeOnly }) {
+  const { leftId, rightId, leftWon, rightWon, leftScore, rightScore, isBo3, gameSeq, rightSeq } = getMatchDisplay(m, nameMap)
+  return (
+            <div className="card px-8 py-4 flex flex-col justify-center gap-2 min-h-0">
+              <div className="flex items-center justify-between text-slate-500 text-lg">
+                <span>{timeOnly ? matchTimestamp(m.played_at).split(' · ')[1] : matchTimestamp(m.played_at)}</span>
+                <span>{isBo3 ? 'Best of 3' : 'Single game'}</span>
+              </div>
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
+                <div className="flex items-center gap-4 justify-end min-w-0">
+                  <div className="flex flex-col items-end min-w-0">
+                    <Name id={leftId} nameMap={nameMap} colours={colours} dim={!leftWon} className="text-3xl" />
+                    <GameChips seq={isBo3 ? gameSeq : null} />
+                  </div>
+                  <Avatar name={nameMap[leftId]} src={avatarMap?.[leftId]} size="xl" className={leftWon ? '' : 'opacity-60'} />
+                </div>
+                <div className="text-5xl font-extrabold tabular-nums whitespace-nowrap">
+                  <span className={leftWon ? 'text-slate-100' : 'text-slate-600'}>{isBo3 ? leftScore : leftWon ? 1 : 0}</span>
+                  <span className="text-slate-700 mx-2">–</span>
+                  <span className={rightWon ? 'text-slate-100' : 'text-slate-600'}>{isBo3 ? rightScore : rightWon ? 1 : 0}</span>
+                </div>
+                <div className="flex items-center gap-4 min-w-0">
+                  <Avatar name={nameMap[rightId]} src={avatarMap?.[rightId]} size="xl" className={rightWon ? '' : 'opacity-60'} />
+                  <div className="flex flex-col items-start min-w-0">
+                    <Name id={rightId} nameMap={nameMap} colours={colours} dim={!rightWon} className="text-3xl" />
+                    <GameChips seq={isBo3 ? rightSeq : null} />
+                  </div>
+                </div>
+              </div>
+            </div>
+  )
+}
+
+function RecentResultsView({ matches, nameMap, avatarMap, colours }) {
   const clock = useClock()
   const recent = matches.slice(0, 10)
 
   return (
-    <div className="h-full p-16 flex flex-col">
-      <ViewHeader title="Recent Results" subtitle="Latest Matches" clock={clock} />
-      <div className="grid grid-cols-2 gap-4 flex-1 content-start">
-        {recent.map(m => {
-          const { leftId, rightId, leftWon, rightWon, leftScore, rightScore, isBo3, gameSeq, rightSeq } = getMatchDisplay(m, nameMap)
-          return (
-            <div key={m.id} className="card px-8 py-5 flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <span className="badge-green px-3 py-1 text-sm font-bold">{nameMap[m.winner_id] ?? '—'} wins</span>
-                <span className="text-slate-600 text-lg font-mono">{matchTimestamp(m.played_at)}</span>
-              </div>
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-3 flex-1 justify-end min-w-0">
-                  {isBo3 && gameSeq && <span className="text-slate-600 text-base shrink-0">({gameSeq})</span>}
-                  {isBo3 && <span className={`text-3xl font-bold tabular-nums shrink-0 ${leftWon ? 'win-text' : 'loss-text'}`}>{leftScore}</span>}
-                  <p className={`text-2xl font-bold truncate text-right ${leftWon ? 'text-slate-100' : 'text-slate-500'}`}>{nameMap[leftId] ?? '—'}</p>
-                  <Avatar name={nameMap[leftId]} src={avatarMap?.[leftId]} size="xl" />
-                </div>
-                <span className="text-slate-600 text-xl shrink-0 font-bold">vs</span>
-                <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <Avatar name={nameMap[rightId]} src={avatarMap?.[rightId]} size="xl" />
-                  <p className={`text-2xl font-bold truncate ${rightWon ? 'text-slate-100' : 'text-slate-500'}`}>{nameMap[rightId] ?? '—'}</p>
-                  {isBo3 && <span className={`text-3xl font-bold tabular-nums shrink-0 ${rightWon ? 'win-text' : 'loss-text'}`}>{rightScore}</span>}
-                  {isBo3 && rightSeq && <span className="text-slate-600 text-base shrink-0">({rightSeq})</span>}
-                </div>
-              </div>
-              <p className="text-slate-600 text-base">{isBo3 ? 'Best of 3' : 'Single game'}</p>
-            </div>
-          )
-        })}
+    <div className="h-full px-14 py-10 flex flex-col">
+      <ViewHeader title="Recent Results" subtitle="Latest matches" clock={clock} pill={`Last ${recent.length} matches`} />
+      <div className="grid grid-cols-2 grid-rows-5 gap-4 flex-1 min-h-0">
+        {recent.map(m => <ResultCard key={m.id} m={m} nameMap={nameMap} avatarMap={avatarMap} colours={colours} />)}
         {recent.length === 0 && (
-          <div className="col-span-2 flex items-center justify-center h-full">
-            <p className="text-slate-700 text-3xl">No recent matches</p>
+          <div className="col-span-2 row-span-5 flex items-center justify-center">
+            <p className="text-slate-600 text-3xl">No recent matches</p>
           </div>
         )}
       </div>
@@ -180,152 +223,227 @@ function RecentResultsView({ matches, nameMap, avatarMap }) {
   )
 }
 
-function DayLeaderboardView({ todayMatches, nameMap, avatarMap, standings }) {
-  const clock = useClock()
-  const th = 'py-5 text-slate-500 text-base font-semibold uppercase tracking-widest'
+// One table for Today and the Season: rows keep a fixed height (no stretching when only two have played)
+function StandingsTable({ rows, nameMap, avatarMap, colours, ratingMap, lastLabel, fullNames }) {
+  const th = 'py-4 text-slate-500 text-base font-semibold uppercase tracking-widest'
+  return (
+    <div className="card overflow-hidden min-h-0">
+      <table className="w-full">
+        <thead>
+          <tr className="border-b border-pool-border">
+            <th className={`pl-8 pr-4 text-left ${th} w-16`}>#</th>
+            <th className={`pl-2 text-left ${th}`}>Player</th>
+            <th className={`text-center ${th} w-20`}>P</th>
+            <th className={`text-center ${th} w-20`}>W</th>
+            <th className={`text-center ${th} w-20`}>L</th>
+            <th className={`text-center ${th} w-28`}>W%</th>
+            <th className={`text-center ${th} w-28`}>Rating</th>
+            <th className={`text-center ${th} w-24`}>Best</th>
+            <th className={`text-center ${th} w-36`}>Comebacks</th>
+            <th className={`pr-8 text-right ${th}`}>
+              {lastLabel} <span className="text-slate-600 font-normal normal-case tracking-normal text-sm">← recent</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => {
+            const s = ratingMap[r.id]
+            return (
+              <tr key={r.id} className="border-b border-pool-border/30 last:border-0 h-[70px]">
+                <td className="pl-8 pr-4 text-slate-500 text-2xl tabular-nums">
+                  {i === 0 && !s?.isProvisional && r.wins > 0 ? '👑' : i + 1}
+                </td>
+                <td className="pl-2">
+                  <div className="flex items-center gap-4">
+                    <Avatar name={nameMap[r.id]} src={avatarMap?.[r.id]} size="lg" />
+                    <span className="text-3xl font-bold" style={{ color: colours[r.id] }}>{fullNames?.[r.id] ?? nameMap[r.id]}</span>
+                  </div>
+                </td>
+                <td className="text-center text-2xl text-slate-400 tabular-nums">{r.total ?? '—'}</td>
+                <td className="text-center text-2xl win-text font-bold tabular-nums">{r.wins ?? 0}</td>
+                <td className="text-center text-2xl loss-text tabular-nums">{r.losses ?? 0}</td>
+                <td className="text-center text-2xl text-slate-300 tabular-nums">{r.total ? `${Math.round(r.winRate * 100)}%` : '—'}</td>
+                <td className="text-center text-2xl tabular-nums">
+                  {s ? (s.isProvisional ? <span className="text-slate-600">~{s.rating}</span> : <span className="text-slate-100">{s.rating}</span>) : <span className="text-slate-700">—</span>}
+                </td>
+                <td className="text-center text-2xl tabular-nums">
+                  {r.maxWin > 0 ? <span className="win-text">W{r.maxWin}</span> : <span className="text-slate-700">—</span>}
+                </td>
+                <td className="text-center text-2xl text-slate-300 tabular-nums">
+                  {r.comebacks > 0 ? r.comebacks : <span className="text-slate-700">—</span>}
+                </td>
+                <td className="pr-8"><div className="flex justify-end"><LastTenBadges results={r.lastTen} /></div></td>
+              </tr>
+            )
+          })}
+          {rows.length === 0 && (
+            <tr><td colSpan={10} className="text-center py-16 text-slate-600 text-3xl">No matches today yet</td></tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
+function DayLeaderboardView({ todayMatches, nameMap, avatarMap, standings, colours }) {
+  const clock = useClock()
   const ratingMap = Object.fromEntries((standings ?? []).map(s => [s.player_id, s]))
   const playerIds = [...new Set(todayMatches.flatMap(m => [m.player1_id, m.player2_id]))]
   const rows = playerIds
     .map(id => ({ id, ...computeSeasonStats(todayMatches, id) }))
     .filter(r => r.total > 0)
     .sort((a, b) => b.wins - a.wins || a.losses - b.losses)
+  const last = todayMatches[0]
+  const hot = [...rows].sort((a, b) => b.maxWin - a.maxWin)[0]
+  const today = new Date().toLocaleDateString('en-NZ', { timeZone: NZ_TZ, weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
-    <div className="h-full p-16 flex flex-col">
-      <ViewHeader title="Today's Standings" subtitle="Day Leaderboard" clock={clock} />
-      <div className="card overflow-hidden flex-1">
-        <table className="w-full h-full">
-          <thead>
-            <tr className="border-b border-pool-border">
-              <th className={`pl-10 pr-4 text-left ${th} w-16`}>#</th>
-              <th className={`pl-2 text-left ${th}`}>Player</th>
-              <th className={`text-center ${th} w-20`}>P</th>
-              <th className={`text-center ${th} w-20`}>W</th>
-              <th className={`text-center ${th} w-20`}>L</th>
-              <th className={`text-center ${th} w-28`}>W%</th>
-              <th className={`text-center ${th} w-28`}>Rating</th>
-              <th className={`text-center ${th} w-28`}>Best</th>
-              <th className={`text-center ${th} w-32`}>Comebacks</th>
-              <th className={`pr-10 text-right ${th}`}>
-                Today <span className="text-slate-700 font-normal normal-case tracking-normal text-sm">← recent · older →</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={r.id} className="border-b border-pool-border/30 last:border-0">
-                <td className="pl-10 pr-4 py-4 text-slate-600 font-mono text-2xl">{i + 1}</td>
-                <td className="pl-2 py-4">
-                  <div className="flex items-center gap-3">
-                    <Avatar name={nameMap[r.id]} src={avatarMap?.[r.id]} size="lg" />
-                    <span className="text-3xl font-bold text-slate-100">{nameMap[r.id] ?? r.id}</span>
-                  </div>
-                </td>
-                <td className="py-4 text-center text-2xl text-slate-400 tabular-nums">{r.total}</td>
-                <td className="py-4 text-center text-2xl win-text font-bold tabular-nums">{r.wins}</td>
-                <td className="py-4 text-center text-2xl loss-text tabular-nums">{r.losses}</td>
-                <td className="py-4 text-center font-mono text-2xl text-slate-300 tabular-nums">
-                  {Math.round(r.winRate * 100)}%
-                </td>
-                <td className="py-4 text-center font-mono text-2xl tabular-nums">
-                  {(() => { const s = ratingMap[r.id]; return s ? (s.isProvisional ? <span className="text-slate-600">~{s.rating}</span> : <span className="text-slate-100">{s.rating}</span>) : <span className="text-slate-700">—</span> })()}
-                </td>
-                <td className="py-4 text-center font-mono text-2xl tabular-nums">
-                  {r.maxWin > 0
-                    ? <span className="win-text">W{r.maxWin}</span>
-                    : <span className="text-slate-700">—</span>}
-                </td>
-                <td className="py-4 text-center text-2xl text-slate-300 tabular-nums">
-                  {r.comebacks > 0 ? r.comebacks : <span className="text-slate-700">—</span>}
-                </td>
-                <td className="pr-10 py-4">
-                  <div className="flex justify-end">
-                    <LastTenBadges results={r.lastTen} />
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={10} className="text-center py-20 text-slate-700 text-3xl">No matches today yet</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+    <div className="h-full px-14 py-10 flex flex-col">
+      <ViewHeader title="Today's Standings" subtitle="Day leaderboard" clock={clock} pill={today} />
+      <div className="grid grid-cols-4 gap-4 mb-6 shrink-0">
+        <BigTile big={todayMatches.length} label="Matches today" />
+        <BigTile big={rows[0] ? <Name id={rows[0].id} nameMap={nameMap} colours={colours} /> : '—'} label={rows[0] ? `Leading today · ${rows[0].wins}–${rows[0].losses}` : 'Nobody has played yet'} />
+        <BigTile big={hot?.maxWin ? <span className="win-text">W{hot.maxWin}</span> : '—'} label={hot?.maxWin ? `Best run today · ${nameMap[hot.id]}` : 'No wins yet'} />
+        <BigTile big={last ? <Name id={last.winner_id} nameMap={nameMap} colours={colours} /> : '—'} label={last ? `Won the last match · ${matchTimestamp(last.played_at).split(' · ')[1]}` : 'Last match'} />
       </div>
+      <StandingsTable rows={rows} nameMap={nameMap} avatarMap={avatarMap} colours={colours} ratingMap={ratingMap} lastLabel="Today" />
+      {todayMatches.length > 0 && rows.length <= 5 && (
+        <div className="mt-6 flex-1 min-h-0 flex flex-col">
+          <p className="text-slate-500 text-base font-semibold uppercase tracking-widest mb-3 shrink-0">Today's matches · latest first</p>
+          <div className="grid grid-cols-2 auto-rows-[150px] gap-4 overflow-hidden flex-1 min-h-0">
+            {todayMatches.slice(0, 2 * Math.max(1, 5 - rows.length)).map(m => (
+              <ResultCard key={m.id} m={m} nameMap={nameMap} avatarMap={avatarMap} colours={colours} timeOnly />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
-function SeasonLeaderboardView({ standings, activeSeason, playerSeasonStats, avatarMap }) {
+function SeasonLeaderboardView({ standings, activeSeason, playerSeasonStats, avatarMap, nameMap, colours, seasonMatches, fullNames }) {
   const clock = useClock()
-  const th = 'py-5 text-slate-500 text-base font-semibold uppercase tracking-widest'
+  const ratingMap = Object.fromEntries(standings.map(s => [s.player_id, s]))
+  const rows = standings.map(s => {
+    const ps = playerSeasonStats?.[s.player_id]
+    return { id: s.player_id, ...(ps ?? {}), wins: s.wins, losses: s.losses }
+  })
+  const leader = standings.find(s => !s.isProvisional) ?? standings[0]
+  const hot = rows.map(r => {
+    const lt = r.lastTen ?? []
+    let n = 0; while (n < lt.length && lt[n] === 'W') n++
+    return { id: r.id, n }
+  }).sort((a, b) => b.n - a.n)[0]
 
   return (
-    <div className="h-full p-16 flex flex-col">
-      <ViewHeader title={activeSeason?.name ?? 'Leaderboard'} subtitle="Season Standings" clock={clock} />
-      <div className="card overflow-hidden flex-1">
-        <table className="w-full h-full">
-          <thead>
-            <tr className="border-b border-pool-border">
-              <th className={`pl-10 pr-4 text-left ${th} w-16`}>#</th>
-              <th className={`pl-2 text-left ${th}`}>Player</th>
-              <th className={`text-center ${th} w-20`}>P</th>
-              <th className={`text-center ${th} w-20`}>W</th>
-              <th className={`text-center ${th} w-20`}>L</th>
-              <th className={`text-center ${th} w-28`}>W%</th>
-              <th className={`text-center ${th} w-28`}>Rating</th>
-              <th className={`text-center ${th} w-28`}>Best</th>
-              <th className={`text-center ${th} w-32`}>Comebacks</th>
-              <th className={`pr-10 text-right ${th}`}>
-                Last 10 <span className="text-slate-700 font-normal normal-case tracking-normal text-sm">← recent · older →</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {standings.map((s, i) => {
-              const ps = playerSeasonStats?.[s.player_id]
-              return (
-                <tr key={s.player_id} className="border-b border-pool-border/30 last:border-0">
-                  <td className="pl-10 pr-4 py-4 text-slate-600 font-mono text-2xl">
-                    {!s.isProvisional && i === 0 ? '👑' : i + 1}
-                  </td>
-                  <td className="pl-2 py-4">
-                    <div className="flex items-center gap-3">
-                      <Avatar name={s.player_name} src={avatarMap?.[s.player_id]} size="lg" />
-                      <span className="text-3xl font-bold text-slate-100">{s.player_name}</span>
-                    </div>
-                  </td>
-                  <td className="py-4 text-center text-2xl text-slate-400 tabular-nums">{ps?.total ?? '—'}</td>
-                  <td className="py-4 text-center text-2xl win-text font-bold tabular-nums">{s.wins}</td>
-                  <td className="py-4 text-center text-2xl loss-text tabular-nums">{s.losses}</td>
-                  <td className="py-4 text-center font-mono text-2xl text-slate-300 tabular-nums">
-                    {ps ? `${Math.round(ps.winRate * 100)}%` : '—'}
-                  </td>
-                  <td className="py-4 text-center font-mono text-2xl tabular-nums">
-                    {s.isProvisional
-                      ? <span className="text-slate-600">~{s.rating}</span>
-                      : <span className="text-slate-100">{s.rating}</span>}
-                  </td>
-                  <td className="py-4 text-center font-mono text-2xl tabular-nums">
-                    {ps?.maxWin > 0
-                      ? <span className="win-text">W{ps.maxWin}</span>
-                      : <span className="text-slate-700">—</span>}
-                  </td>
-                  <td className="py-4 text-center text-2xl text-slate-300 tabular-nums">
-                    {ps?.comebacks > 0 ? ps.comebacks : <span className="text-slate-700">—</span>}
-                  </td>
-                  <td className="pr-10 py-4">
-                    <div className="flex justify-end">
-                      <LastTenBadges results={ps?.lastTen} />
-                    </div>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+    <div className="h-full px-14 py-10 flex flex-col">
+      <ViewHeader title={activeSeason?.name ?? 'Leaderboard'} subtitle="Season standings" clock={clock} pill="Best of 3" />
+      <div className="grid grid-cols-4 gap-4 mb-6 shrink-0">
+        <BigTile big={seasonMatches.length} label="Matches played" />
+        <BigTile big={leader ? <Name id={leader.player_id} nameMap={nameMap} colours={colours} /> : '—'} label={leader ? `Top of the table · ${leader.rating}` : ''} />
+        <BigTile big={hot?.n ? <span className="win-text">W{hot.n}</span> : '—'} label={hot?.n ? `Hottest streak · ${nameMap[hot.id]}` : 'No win streaks right now'} />
+        <BigTile big={seasonMatches[0] ? matchTimestamp(seasonMatches[0].played_at).split(' · ')[0] : '—'} label="Last played" />
+      </div>
+      <StandingsTable rows={rows} nameMap={nameMap} avatarMap={avatarMap} colours={colours} ratingMap={ratingMap} lastLabel="Last 10" fullNames={fullNames} />
+    </div>
+  )
+}
+
+// New (Dec 2026): the season's cumulative wins, and the closest rivalry's running score beside it
+function SeasonGraphView({ standings, seasonMatches, nameMap, colours, activeSeason }) {
+  const clock = useClock()
+  const asc = [...seasonMatches].sort((a, b) => a.played_at.localeCompare(b.played_at))
+  const wins = Object.fromEntries(standings.map(s => [s.player_id, 0]))
+  const ticks = [0], labels = { 0: '' }
+  let lastMonth = null
+  const points = [{ i: 0, ...wins }]
+  asc.forEach(m => {
+    if (wins[m.winner_id] === undefined) return
+    wins[m.winner_id]++
+    const i = points.length, mk = m.played_at.slice(0, 7)
+    if (mk !== lastMonth) { lastMonth = mk; ticks.push(i); labels[i] = new Date(m.played_at).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) }
+    points.push({ i, ...wins })
+  })
+  const shown = standings.filter(s => wins[s.player_id] > 0)
+
+  // Rivalry: the pair who have played each other most this season
+  const pairs = {}
+  asc.forEach(m => {
+    const k = [m.player1_id, m.player2_id].sort().join('|')
+    pairs[k] = (pairs[k] ?? 0) + 1
+  })
+  const top = Object.entries(pairs).sort((x, y) => y[1] - x[1])[0]
+  let rival = null
+  if (top) {
+    const [a, b] = top[0].split('|')
+    let wa = 0, wb = 0
+    const pts = [{ n: 0, a: 0, b: 0 }]
+    asc.filter(m => [m.player1_id, m.player2_id].sort().join('|') === top[0]).forEach((m, i) => {
+      if (m.winner_id === a) wa++; else wb++
+      pts.push({ n: i + 1, a: wa, b: wb })
+    })
+    rival = { a, b, wa, wb, pts }
+  }
+  const axis = { fill: '#64748b', fontSize: 18 }
+
+  return (
+    <div className="h-full px-14 py-10 flex flex-col">
+      <ViewHeader title="Season Graph" subtitle={activeSeason?.name ?? 'All time'} clock={clock} pill="Cumulative wins" />
+      <div className="grid grid-cols-[1.6fr_1fr] gap-5 flex-1 min-h-0">
+        <div className="card p-6 flex flex-col min-h-0">
+          <div className="flex-1 min-h-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={points} margin={{ top: 10, right: 20, left: 0, bottom: 4 }}>
+                <CartesianGrid stroke="#242424" vertical={false} />
+                <XAxis dataKey="i" type="number" domain={[0, points.length - 1]} ticks={ticks} tickFormatter={i => labels[i] ?? ''}
+                  tick={axis} tickLine={false} axisLine={{ stroke: '#2a2a2a' }} />
+                <YAxis tick={axis} allowDecimals={false} width={50} tickLine={false} axisLine={false} />
+                {shown.map(s => (
+                  <Line key={s.player_id} type="monotone" dataKey={s.player_id} stroke={colours[s.player_id]} strokeWidth={4} dot={false} isAnimationActive={false} />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="flex flex-wrap gap-x-8 gap-y-2 justify-center mt-4 shrink-0">
+            {[...shown].sort((x, y) => wins[y.player_id] - wins[x.player_id]).map(s => (
+              <span key={s.player_id} className="flex items-center gap-2 text-2xl">
+                <span className="w-4 h-4 rounded-full" style={{ background: colours[s.player_id] }} />
+                <span className="text-slate-300">{nameMap[s.player_id]}</span>
+                <span className="text-slate-500 tabular-nums">{wins[s.player_id]}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="card p-6 flex flex-col min-h-0">
+          <p className="text-slate-500 text-base font-semibold uppercase tracking-widest">Biggest rivalry</p>
+          {rival ? (
+            <>
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center my-4">
+                <div className="text-center min-w-0">
+                  <Name id={rival.a} nameMap={nameMap} colours={colours} className="text-3xl block" />
+                  <p className="text-7xl font-extrabold tabular-nums mt-1" style={{ color: colours[rival.a] }}>{rival.wa}</p>
+                </div>
+                <span className="text-slate-600 text-2xl font-bold">vs</span>
+                <div className="text-center min-w-0">
+                  <Name id={rival.b} nameMap={nameMap} colours={colours} className="text-3xl block" />
+                  <p className="text-7xl font-extrabold tabular-nums mt-1" style={{ color: colours[rival.b] }}>{rival.wb}</p>
+                </div>
+              </div>
+              <div className="flex-1 min-h-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={rival.pts} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
+                    <CartesianGrid stroke="#242424" vertical={false} />
+                    <XAxis dataKey="n" type="number" domain={[0, rival.pts.length - 1]} allowDecimals={false} tick={axis} tickLine={false} axisLine={{ stroke: '#2a2a2a' }} />
+                    <YAxis allowDecimals={false} tick={axis} width={40} tickLine={false} axisLine={false} />
+                    <Line type="stepAfter" dataKey="a" stroke={colours[rival.a]} strokeWidth={4} dot={{ r: 5, fill: colours[rival.a], strokeWidth: 0 }} isAnimationActive={false} />
+                    <Line type="stepAfter" dataKey="b" stroke={colours[rival.b]} strokeWidth={4} dot={{ r: 5, fill: colours[rival.b], strokeWidth: 0 }} isAnimationActive={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="text-slate-500 text-lg text-center mt-2 shrink-0">{rival.pts.length - 1} matches between them this season</p>
+            </>
+          ) : <p className="text-slate-600 text-2xl mt-6">No matches yet</p>}
+        </div>
       </div>
     </div>
   )
@@ -356,29 +474,9 @@ function TournamentStructureView({ tournament, matches, rounds, nameMap }) {
   }
 
   return (
-    <div className="h-full p-16 flex flex-col">
-      <div className="flex items-start justify-between mb-8 shrink-0">
-        <div>
-          <p className="text-pool-accent text-sm font-bold tracking-widest uppercase mb-1">
-            {isBracket ? 'Single Elimination' : 'Round Robin'}
-          </p>
-          <h2 className="text-5xl font-bold text-slate-100">{tournament.name}</h2>
-        </div>
-        <div className="flex items-center gap-6">
-          {winner ? (
-            <div className="flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-900/20 border border-amber-700/40">
-              <span className="text-amber-400 text-2xl">🏆</span>
-              <span className="text-amber-300 text-2xl font-bold">{nameMap[winner.player_id] ?? ''}</span>
-            </div>
-          ) : (
-            <span className="badge-gray text-xl px-5 py-2">In Progress</span>
-          )}
-          <div className="text-right">
-            <p className="text-slate-600 text-xs font-semibold uppercase tracking-widest mb-1">Current Time</p>
-            <p className="text-slate-500 text-5xl font-bold font-mono tabular-nums">{clock}</p>
-          </div>
-        </div>
-      </div>
+    <div className="h-full px-14 py-10 flex flex-col">
+      <ViewHeader title={tournament.name} subtitle={isBracket ? 'Single elimination' : 'Round robin'} clock={clock}
+        pill={winner ? `🏆 ${nameMap[winner.player_id] ?? ''}` : 'In progress'} />
 
       {isBracket && roundGroups.length > 0 && (
         <div className="flex-1 overflow-auto">
@@ -447,17 +545,8 @@ function TournamentResultsView({ tournament, matches, rounds, nameMap, avatarMap
     .slice(0, 10)
 
   return (
-    <div className="h-full p-16 flex flex-col">
-      <div className="flex items-start justify-between mb-8 shrink-0">
-        <div>
-          <p className="text-pool-accent text-sm font-bold tracking-widest uppercase mb-1">{tournament.name}</p>
-          <h2 className="text-5xl font-bold text-slate-100">Recent Results</h2>
-        </div>
-        <div className="text-right">
-          <p className="text-slate-600 text-xs font-semibold uppercase tracking-widest mb-1">Current Time</p>
-          <p className="text-slate-500 text-5xl font-bold font-mono tabular-nums">{clock}</p>
-        </div>
-      </div>
+    <div className="h-full px-14 py-10 flex flex-col">
+      <ViewHeader title="Recent Results" subtitle={tournament.name} clock={clock} pill="Tournament" />
       <div className="grid grid-cols-2 gap-4 flex-1 content-start">
         {recent.map(m => {
           const { leftId, rightId, leftWon, rightWon, leftScore, rightScore, isBo3, gameSeq, rightSeq } = getMatchDisplay(m, nameMap)
@@ -513,17 +602,8 @@ function TournamentStandingsView({ tournament, matches, nameMap }) {
   })
 
   return (
-    <div className="h-full p-16 flex flex-col">
-      <div className="flex items-start justify-between mb-8 shrink-0">
-        <div>
-          <p className="text-pool-accent text-sm font-bold tracking-widest uppercase mb-1">{tournament.name}</p>
-          <h2 className="text-5xl font-bold text-slate-100">Standings</h2>
-        </div>
-        <div className="text-right">
-          <p className="text-slate-600 text-xs font-semibold uppercase tracking-widest mb-1">Current Time</p>
-          <p className="text-slate-500 text-5xl font-bold font-mono tabular-nums">{clock}</p>
-        </div>
-      </div>
+    <div className="h-full px-14 py-10 flex flex-col">
+      <ViewHeader title="Standings" subtitle={tournament.name} clock={clock} pill="Tournament" />
       <div className="card overflow-hidden flex-1">
         <table className="w-full">
           <thead>
@@ -574,17 +654,8 @@ function TournamentBreakdownView({ tournament, matches, nameMap }) {
     .sort((a, b) => b.wins - a.wins || a.losses - b.losses)
 
   return (
-    <div className="h-full p-16 flex flex-col">
-      <div className="flex items-start justify-between mb-8 shrink-0">
-        <div>
-          <p className="text-pool-accent text-sm font-bold tracking-widest uppercase mb-1">{tournament.name}</p>
-          <h2 className="text-5xl font-bold text-slate-100">Player Breakdown</h2>
-        </div>
-        <div className="text-right">
-          <p className="text-slate-600 text-xs font-semibold uppercase tracking-widest mb-1">Current Time</p>
-          <p className="text-slate-500 text-5xl font-bold font-mono tabular-nums">{clock}</p>
-        </div>
-      </div>
+    <div className="h-full px-14 py-10 flex flex-col">
+      <ViewHeader title="Player Breakdown" subtitle={tournament.name} clock={clock} pill="Tournament" />
       <div className="card overflow-hidden flex-1">
         <table className="w-full">
           <thead>
@@ -620,7 +691,7 @@ function TournamentBreakdownView({ tournament, matches, nameMap }) {
 // A fixed page from the address, e.g. #/dashboard?view=season (HomeLab's garage screen, Dec 2026). No view,
 // or "cycle", rotates as before. Tournament mode maps each name to its closest page.
 const PIN = {
-  bo3: { recent: 0, day: 1, season: 2 },
+  bo3: { recent: 0, day: 1, season: 2, graph: 3 },
   tournament: { recent: 1, day: 2, season: 0, bracket: 0, results: 1, standings: 2, breakdown: 3 },
 }
 
@@ -680,8 +751,11 @@ export default function Dashboard() {
           .select('id, played_at, format, player1_id, player2_id, winner_id, tournament_id, games(game_number, winner_id)')
           .not('winner_id', 'is', null)
           .order('played_at', { ascending: false }),
-        supabase.from('players').select('id, name, avatar_url').eq('active', true),
+        supabase.from('players').select('id, name, avatar_url, active, created_at'),
       ])
+      // Colours come from every player (as in the app); the tables list active players only
+      const colours = buildPlayerColors(players ?? [])
+      const activePlayers = (players ?? []).filter(p => p.active)
 
       const nonTournament = (allMatches ?? []).filter(m => !m.tournament_id)
       const todayMatches = nonTournament.filter(m => m.played_at.slice(0, 10) === todayStr)
@@ -694,14 +768,15 @@ export default function Dashboard() {
       }
 
       const eloRatings = computeEloRatings([...seasonMatches].sort((a, b) => a.played_at.localeCompare(b.played_at)))
-      const standings = buildEloStandings(eloRatings, players ?? [])
+      const standings = buildEloStandings(eloRatings, activePlayers)
       const nameMap = buildDisplayNames(players ?? [])
+      const fullNames = Object.fromEntries((players ?? []).map(p => [p.id, p.name]))
       const avatarMap = Object.fromEntries((players ?? []).map(p => [p.id, p.avatar_url]))
       const playerSeasonStats = Object.fromEntries(
-        (players ?? []).map(p => [p.id, computeSeasonStats(seasonMatches, p.id)])
+        activePlayers.map(p => [p.id, computeSeasonStats(seasonMatches, p.id)])
       )
 
-      setData({ mode: 'bo3', todayMatches, recentMatches: nonTournament.slice(0, 10), standings, activeSeason: season, nameMap, avatarMap, playerSeasonStats })
+      setData({ mode: 'bo3', todayMatches, recentMatches: nonTournament.slice(0, 10), standings, activeSeason: season, nameMap, avatarMap, playerSeasonStats, colours, seasonMatches, fullNames })
     }
 
     setLastRefresh(new Date())
@@ -734,9 +809,11 @@ export default function Dashboard() {
   const isTournamentMisconfig = data.mode === 'tournament' && !data.tournament
 
   const bo3Views = data.mode === 'bo3' ? [
-    <RecentResultsView key="recent" matches={data.recentMatches} nameMap={data.nameMap} avatarMap={data.avatarMap} />,
-    <DayLeaderboardView key="day-lb" todayMatches={data.todayMatches} nameMap={data.nameMap} avatarMap={data.avatarMap} standings={data.standings} />,
-    <SeasonLeaderboardView key="season-lb" standings={data.standings} activeSeason={data.activeSeason} playerSeasonStats={data.playerSeasonStats} avatarMap={data.avatarMap} />,
+    <RecentResultsView key="recent" matches={data.recentMatches} nameMap={data.nameMap} avatarMap={data.avatarMap} colours={data.colours} />,
+    <DayLeaderboardView key="day-lb" todayMatches={data.todayMatches} nameMap={data.nameMap} avatarMap={data.avatarMap} standings={data.standings} colours={data.colours} />,
+    <SeasonLeaderboardView key="season-lb" standings={data.standings} activeSeason={data.activeSeason} playerSeasonStats={data.playerSeasonStats} avatarMap={data.avatarMap}
+      nameMap={data.nameMap} colours={data.colours} seasonMatches={data.seasonMatches} fullNames={data.fullNames} />,
+    <SeasonGraphView key="graph" standings={data.standings} seasonMatches={data.seasonMatches} nameMap={data.nameMap} colours={data.colours} activeSeason={data.activeSeason} />,
   ] : null
 
   const tournamentViews = data.mode === 'tournament' && data.tournament ? [
@@ -750,7 +827,7 @@ export default function Dashboard() {
   numViewsRef.current = views.length
 
   const viewNames = data.mode === 'bo3'
-    ? ["Recent Results", "Day Standings", "Season Leaderboard"]
+    ? ["Recent Results", "Day Standings", "Season Leaderboard", "Season Graph"]
     : ["Bracket / Draw", "Recent Results", "Standings", "Player Breakdown"]
 
   const isTest = import.meta.env.VITE_ENV_NAME === 'test'

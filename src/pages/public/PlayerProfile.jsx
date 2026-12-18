@@ -11,6 +11,7 @@ import { buildDisplayNames } from '../../lib/nameUtils'
 import { computeElo, computeEloRatings } from '../../lib/eloUtils'
 import LoadingSpinner from '../../components/ui/LoadingSpinner'
 import StatCard from '../../components/ui/StatCard'
+import { usePlayerColours } from '../../lib/playerColors'
 import Avatar from '../../components/ui/Avatar'
 
 function gameSeq(games, playerId) {
@@ -119,6 +120,7 @@ function BarTooltip({ active, payload, label }) {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function PlayerProfile() {
+  const colours = usePlayerColours()
   const { id } = useParams()
   const { isAdmin, linkedPlayerId, refreshRole } = useAuth()
   const [player, setPlayer] = useState(null)
@@ -337,7 +339,7 @@ export default function PlayerProfile() {
         <div>
           <p className="section-header mb-0">Player Profile</p>
           <div className="flex items-center gap-3">
-            <h1 className="page-title">{player.name}</h1>
+            <h1 className="page-title" style={{ color: colours[player.id] }}>{player.name}</h1>
             {trophies.length > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-900/30 border border-amber-700/50 text-amber-400 text-xs font-bold tracking-wide shrink-0">
                 {trophies.length}× Champ
@@ -352,21 +354,11 @@ export default function PlayerProfile() {
 
       {/* View toggle */}
       {activeSeason && (
-        <div className="flex items-center gap-1 p-1 bg-pool-elevated rounded-lg w-fit">
-          <button
-            onClick={() => setProfileView('season')}
-            className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              profileView === 'season' ? 'bg-pool-card text-slate-100 shadow-sm' : 'text-slate-500 hover:text-slate-300'
-            }`}
-          >
+        <div className="pill-tabs">
+          <button onClick={() => setProfileView('season')} className={`pill-tab ${profileView === 'season' ? 'pill-tab-active' : ''}`}>
             This Season
           </button>
-          <button
-            onClick={() => setProfileView('alltime')}
-            className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              profileView === 'alltime' ? 'bg-pool-card text-slate-100 shadow-sm' : 'text-slate-500 hover:text-slate-300'
-            }`}
-          >
+          <button onClick={() => setProfileView('alltime')} className={`pill-tab ${profileView === 'alltime' ? 'pill-tab-active' : ''}`}>
             All Time
           </button>
         </div>

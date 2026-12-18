@@ -7,6 +7,7 @@ import { computeElo } from '../../lib/eloUtils'
 import LoadingSpinner from '../../components/ui/LoadingSpinner'
 import EmptyState from '../../components/ui/EmptyState'
 import DateRangeFilter from '../../components/ui/DateRangeFilter'
+import { usePlayerColours } from '../../lib/playerColors'
 import Avatar from '../../components/ui/Avatar'
 
 const formatDate = formatDateLong
@@ -20,6 +21,7 @@ function gameSeq(games, playerId) {
 }
 
 export default function Matches() {
+  const colours = usePlayerColours()
   const [matches, setMatches] = useState([])
   const [nameMap, setNameMap] = useState({})
   const [eloDeltas, setEloDeltas] = useState({})
@@ -111,13 +113,13 @@ export default function Matches() {
                   <div className="flex items-center gap-1.5 flex-1 justify-end min-w-0">
                     {leftGames && <span className="text-slate-500 text-xs shrink-0">({leftGames})</span>}
                     {isBo3 && <span className={`font-bold tabular-nums shrink-0 ${leftWon ? 'win-text' : 'loss-text'}`}>{leftScore}</span>}
-                    <span className={`font-bold text-base truncate ${leftWon ? 'text-slate-100' : 'text-slate-500'}`}>{n(left?.id)}</span>
+                    <span className="font-bold text-base truncate" style={{ color: colours[left?.id] ?? '#e2e8f0', opacity: leftWon ? 1 : 0.55 }}>{n(left?.id)}</span>
                     <Avatar name={left?.name} src={left?.avatar_url} size="sm" />
                   </div>
                   <span className="text-slate-600 text-sm shrink-0 w-6 text-center">vs</span>
                   <div className="flex items-center gap-1.5 flex-1 min-w-0">
                     <Avatar name={right?.name} src={right?.avatar_url} size="sm" />
-                    <span className={`font-bold text-base truncate ${rightWon ? 'text-slate-100' : 'text-slate-500'}`}>{n(right?.id)}</span>
+                    <span className="font-bold text-base truncate" style={{ color: colours[right?.id] ?? '#e2e8f0', opacity: rightWon ? 1 : 0.55 }}>{n(right?.id)}</span>
                     {isBo3 && <span className={`font-bold tabular-nums shrink-0 ${rightWon ? 'win-text' : 'loss-text'}`}>{rightScore}</span>}
                     {rightGames && <span className="text-slate-500 text-xs shrink-0">({rightGames})</span>}
                   </div>
