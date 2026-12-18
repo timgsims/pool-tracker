@@ -9,6 +9,7 @@ import {
 import Avatar from '../../components/ui/Avatar'
 import { buildPlayerColors } from '../../lib/playerColors'
 import BracketView from '../../components/tournament/BracketView'
+import { playNight } from '../../lib/playNight'
 
 const NZ_TZ = 'Pacific/Auckland'
 
@@ -357,9 +358,13 @@ function SeasonGraphView({ standings, seasonMatches, nameMap, colours, activeSea
   const ticks = [0], labels = { 0: '' }
   let lastMonth = null
   const points = [{ i: 0, ...wins }]
+  let lastNight = null
   asc.forEach(m => {
     if (wins[m.winner_id] === undefined) return
     wins[m.winner_id]++
+    const night = playNight(m.played_at)
+    if (night === lastNight) { Object.assign(points[points.length - 1], wins); return }
+    lastNight = night
     const i = points.length, mk = m.played_at.slice(0, 7)
     if (mk !== lastMonth) { lastMonth = mk; ticks.push(i); labels[i] = new Date(m.played_at).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) }
     points.push({ i, ...wins })
@@ -376,13 +381,16 @@ function SeasonGraphView({ standings, seasonMatches, nameMap, colours, activeSea
   let rival = null
   if (top) {
     const [a, b] = top[0].split('|')
-    let wa = 0, wb = 0
+    let wa = 0, wb = 0, lastNight = null, count = 0
     const pts = [{ n: 0, a: 0, b: 0 }]
-    asc.filter(m => [m.player1_id, m.player2_id].sort().join('|') === top[0]).forEach((m, i) => {
+    asc.filter(m => [m.player1_id, m.player2_id].sort().join('|') === top[0]).forEach(m => {
       if (m.winner_id === a) wa++; else wb++
-      pts.push({ n: i + 1, a: wa, b: wb })
+      count++
+      const night = playNight(m.played_at)
+      if (night === lastNight) Object.assign(pts[pts.length - 1], { a: wa, b: wb })
+      else { lastNight = night; pts.push({ n: pts.length, a: wa, b: wb }) }
     })
-    rival = { a, b, wa, wb, pts }
+    rival = { a, b, wa, wb, pts, count }
   }
   const axis = { fill: '#64748b', fontSize: 18 }
 
@@ -399,7 +407,7 @@ function SeasonGraphView({ standings, seasonMatches, nameMap, colours, activeSea
                   tick={axis} tickLine={false} axisLine={{ stroke: '#2a2a2a' }} />
                 <YAxis tick={axis} allowDecimals={false} width={50} tickLine={false} axisLine={false} />
                 {shown.map(s => (
-                  <Line key={s.player_id} type="monotone" dataKey={s.player_id} stroke={colours[s.player_id]} strokeWidth={4} dot={false} isAnimationActive={false} />
+                  <Line key={s.player_id} type="basis" dataKey={s.player_id} stroke={colours[s.player_id]} strokeWidth={4} dot={false} isAnimationActive={false} />
                 ))}
               </LineChart>
             </ResponsiveContainer>
@@ -435,12 +443,12 @@ function SeasonGraphView({ standings, seasonMatches, nameMap, colours, activeSea
                     <CartesianGrid stroke="#242424" vertical={false} />
                     <XAxis dataKey="n" type="number" domain={[0, rival.pts.length - 1]} allowDecimals={false} tick={axis} tickLine={false} axisLine={{ stroke: '#2a2a2a' }} />
                     <YAxis allowDecimals={false} tick={axis} width={40} tickLine={false} axisLine={false} />
-                    <Line type="stepAfter" dataKey="a" stroke={colours[rival.a]} strokeWidth={4} dot={{ r: 5, fill: colours[rival.a], strokeWidth: 0 }} isAnimationActive={false} />
-                    <Line type="stepAfter" dataKey="b" stroke={colours[rival.b]} strokeWidth={4} dot={{ r: 5, fill: colours[rival.b], strokeWidth: 0 }} isAnimationActive={false} />
+                    <Line type="basis" dataKey="a" stroke={colours[rival.a]} strokeWidth={4} dot={false} isAnimationActive={false} />
+                    <Line type="basis" dataKey="b" stroke={colours[rival.b]} strokeWidth={4} dot={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
-              <p className="text-slate-500 text-lg text-center mt-2 shrink-0">{rival.pts.length - 1} matches between them this season</p>
+              <p className="text-slate-500 text-lg text-center mt-2 shrink-0">{rival.count} matches over {rival.pts.length - 1} nights this season</p>
             </>
           ) : <p className="text-slate-600 text-2xl mt-6">No matches yet</p>}
         </div>

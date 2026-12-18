@@ -17,6 +17,7 @@ All notable changes to Pool Tracker are recorded here, grouped by release.
 - Fresh look: rounder cards, pill-shaped tabs, and a header that shows which page you're on
 - Every player has their own colour, used for their name and graph line everywhere (Tim is blue)
 - "Season" tab on the leaderboard is now "Graphs"
+- Graphs are smooth curves with one point per game night, instead of a step for every match
 
 ---
 

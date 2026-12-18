@@ -13,6 +13,7 @@ import EmptyState from '../../components/ui/EmptyState'
 import Avatar from '../../components/ui/Avatar'
 import { buildPlayerColors } from '../../lib/playerColors'
 import { PairPicker, FaceOff, H2HGraph, busiestPair } from '../../components/h2h/HeadToHead'
+import { playNight } from '../../lib/playNight'
 
 const formatDate = formatDateShort
 
@@ -81,9 +82,16 @@ function buildSeasonData(yearMatches, standings, startLabel) {
     ...Object.fromEntries(standings.map(p => [p.player_name, 0])),
   }]
 
+  let lastNight = null
   for (const m of yearMatches) {
     if (!m.winner_id || wins[m.winner_id] === undefined) continue
     wins[m.winner_id]++
+    const night = playNight(m.played_at)
+    if (night === lastNight) {   // same game night: update that night's point
+      Object.assign(points[points.length - 1], Object.fromEntries(standings.map(p => [p.player_name, wins[p.player_id]])))
+      continue
+    }
+    lastNight = night
     const idx = points.length
     const monthKey = m.played_at.slice(0, 7) // "YYYY-MM"
     if (monthKey !== lastMonthKey) {
@@ -498,7 +506,7 @@ function SeasonTab({ standings, yearMatches, activeSeason, nameMap, colours, pai
               {standings.map(p => (
                 <Line
                   key={p.player_id}
-                  type="monotone"
+                  type="basis"
                   dataKey={p.player_name}
                   name={nameMap[p.player_id] ?? p.player_name}
                   stroke={colours[p.player_id]}

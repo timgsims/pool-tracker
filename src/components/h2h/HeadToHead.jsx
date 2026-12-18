@@ -5,6 +5,7 @@ import {
 } from 'recharts'
 import Avatar from '../ui/Avatar'
 import { formatDateShort } from '../../lib/dateUtils'
+import { playNight } from '../../lib/playNight'
 
 // Season matches between a and b, oldest first. matches: non-tournament, ascending.
 export function pairMatches(matches, a, b) {
@@ -146,13 +147,15 @@ export function H2HGraph({ a, b, matches, nameMap, colours }) {
   if (meet.length === 0) {
     return <p className="text-slate-500 text-sm text-center py-8">{nameMap[a]} and {nameMap[b]} haven’t played each other this season.</p>
   }
-  let wa = 0, wb = 0
-  const data = [{ n: 0, date: 'Start', a: 0, b: 0 }, ...meet.map((m, i) => {
+  let wa = 0, wb = 0, lastNight = null
+  const data = [{ n: 0, date: 'Start', a: 0, b: 0 }]
+  meet.forEach(m => {   // one point per game night, for a smooth curve
     if (m.winner_id === a) wa++; else wb++
-    return { n: i + 1, date: formatDateShort(m.played_at), a: wa, b: wb }
-  })]
+    const night = playNight(m.played_at)
+    if (night === lastNight) Object.assign(data[data.length - 1], { a: wa, b: wb })
+    else { lastNight = night; data.push({ n: data.length, date: formatDateShort(m.played_at), a: wa, b: wb }) }
+  })
   const lead = wa === wb ? `All square at ${wa}–${wb}` : `${nameMap[wa > wb ? a : b]} leads ${Math.max(wa, wb)}–${Math.min(wa, wb)}`
-  const dot = c => ({ r: 3.5, fill: c, strokeWidth: 0 })
   return (
     <div>
       <p className="text-slate-300 text-sm mb-3"><span className="font-semibold">{lead}</span>
@@ -165,12 +168,12 @@ export function H2HGraph({ a, b, matches, nameMap, colours }) {
           <YAxis allowDecimals={false} tick={{ fill: '#64748b', fontSize: 11 }} tickLine={false} axisLine={false} width={36} />
           <Tooltip content={({ active, payload }) => active && payload?.length ? (
             <div className="bg-pool-elevated border border-pool-border rounded-lg px-3 py-2 text-xs shadow-lg">
-              <p className="text-slate-400 mb-1">{payload[0].payload.n ? `Match ${payload[0].payload.n} · ${payload[0].payload.date}` : 'Start'}</p>
+              <p className="text-slate-400 mb-1">{payload[0].payload.n ? `Night ${payload[0].payload.n} · ${payload[0].payload.date}` : 'Start'}</p>
               <p style={{ color: colours[a] }}>{nameMap[a]}: {payload[0].payload.a}</p>
               <p style={{ color: colours[b] }}>{nameMap[b]}: {payload[0].payload.b}</p>
             </div>) : null} />
-          <Line type="stepAfter" dataKey="a" stroke={colours[a]} strokeWidth={2.5} dot={dot(colours[a])} activeDot={{ r: 5 }} isAnimationActive={false} />
-          <Line type="stepAfter" dataKey="b" stroke={colours[b]} strokeWidth={2.5} dot={dot(colours[b])} activeDot={{ r: 5 }} isAnimationActive={false} />
+          <Line type="basis" dataKey="a" stroke={colours[a]} strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />
+          <Line type="basis" dataKey="b" stroke={colours[b]} strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
       <p className="text-slate-600 text-xs text-center mt-1">Matches between them, in order played</p>
