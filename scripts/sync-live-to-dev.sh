@@ -1,81 +1,49 @@
 #!/usr/bin/env bash
-# Copies all game data from live to dev, preserving dev auth/user_roles.
-# Requires LIVE_DB_URI and TEST_DB_URI from .env.scripts (loaded automatically).
-
+# Copies all game data and avatars from live to dev, keeping dev's logins and user_roles.
+# Both databases are self-hosted on mako-sentinel since 19 Dec 2026 (before that this copied
+# between the two Supabase cloud projects). Run it ON Sentinel:
+#   scp scripts/sync-live-to-dev.sh sentinel-admin@192.168.0.50:~/pool-migration/ && \
+#   ssh sentinel-admin@192.168.0.50 '~/pool-migration/sync-live-to-dev.sh'
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="$SCRIPT_DIR/../.env.scripts"
+LIVE=/opt/docker/pool-supabase
+DEV=/opt/docker/pool-supabase-dev
+LDB=$(docker compose --project-directory "$LIVE" ps -q db)
+DDB=$(docker compose --project-directory "$DEV" ps -q db)
+TABLES="players seasons rules matches games tournaments tournament_rounds tournament_participants season_rankings"
+W=$(mktemp -d); chmod 700 "$W"; trap 'rm -rf "$W"' EXIT
 
-if [[ ! -f "$ENV_FILE" ]]; then
-  echo "ERROR: .env.scripts not found at $ENV_FILE" >&2
-  exit 1
-fi
+echo "-> dumping live data"
+docker exec "$LDB" pg_dump -U supabase_admin -d postgres --data-only --no-owner --no-acl \
+  $(for t in $TABLES; do printf -- '-t public.%s ' "$t"; done) -t storage.objects > "$W/data.sql"
+# Avatar links name the live API; dev serves its own copies
+sed -i 's#https://pool-api\.simsey\.co\.nz/#https://pooldev-api.simsey.co.nz/#g' "$W/data.sql"
 
-# Load env vars
-set -a; source "$ENV_FILE"; set +a
+echo "-> saving dev user_roles"
+docker exec "$DDB" psql -U supabase_admin -d postgres -At -c \
+  "COPY (SELECT user_id, role, player_id FROM public.user_roles) TO STDOUT" > "$W/roles.tsv"
 
-: "${LIVE_DB_URI:?LIVE_DB_URI must be set in .env.scripts}"
-: "${TEST_DB_URI:?TEST_DB_URI must be set in .env.scripts}"
+echo "-> replacing dev data"
+{
+  echo "BEGIN;"
+  echo "SET session_replication_role = replica;"
+  echo "TRUNCATE $(for t in $TABLES; do printf 'public.%s, ' "$t"; done) storage.objects CASCADE;"
+  cat "$W/data.sql"
+  echo "DELETE FROM public.user_roles;"
+  echo "COPY public.user_roles (user_id, role, player_id) FROM STDIN;"
+  cat "$W/roles.tsv"
+  printf '\\.\n'
+  echo "SET session_replication_role = DEFAULT;"
+  echo "COMMIT;"
+} | docker exec -i "$DDB" psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres
 
-DUMP_FILE="$(mktemp /tmp/pool_live_data_XXXXXX.sql)"
-trap 'rm -f "$DUMP_FILE"' EXIT
+echo "-> copying avatar files"
+sudo rsync -a --delete "$LIVE/data/storage/" "$DEV/data/storage/"
 
-echo "→ Dumping live data..."
-pg_dump "$LIVE_DB_URI" \
-  --data-only --no-owner --no-acl \
-  -t public.players \
-  -t public.seasons \
-  -t public.rules \
-  -t public.matches \
-  -t public.games \
-  -t public.tournaments \
-  -t public.tournament_rounds \
-  -t public.tournament_participants \
-  -t public.season_rankings \
-  -f "$DUMP_FILE"
-
-echo "→ Saving dev user_roles..."
-USER_ROLES_BACKUP=$(psql "$TEST_DB_URI" -t -A -F $'\t' -c "SELECT user_id, role, player_id FROM public.user_roles;")
-
-echo "→ Clearing dev data..."
-psql "$TEST_DB_URI" -c "
-TRUNCATE
-  public.games,
-  public.tournament_participants,
-  public.tournament_rounds,
-  public.season_rankings,
-  public.matches,
-  public.tournaments,
-  public.seasons,
-  public.rules,
-  public.players
-CASCADE;
-"
-
-echo "→ Restoring live data into dev..."
-psql "$TEST_DB_URI" \
-  -c "SET session_replication_role = replica;" \
-  -f "$DUMP_FILE" \
-  -c "SET session_replication_role = DEFAULT;"
-
-echo "→ Restoring dev user_roles..."
-while IFS=$'\t' read -r uid role pid; do
-  [[ -z "$uid" ]] && continue
-  psql "$TEST_DB_URI" -c "
-    INSERT INTO public.user_roles (user_id, role, player_id)
-    VALUES ('$uid', '$role', $([ "$pid" = "" ] && echo "NULL" || echo "'$pid'"))
-    ON CONFLICT (user_id) DO UPDATE SET role = '$role', player_id = $([ "$pid" = "" ] && echo "NULL" || echo "'$pid'");
-  " -q
-done <<< "$USER_ROLES_BACKUP"
-
-echo "→ Verifying row counts..."
-psql "$TEST_DB_URI" -c "
-SELECT 'players'     AS tbl, COUNT(*) FROM public.players
-UNION ALL SELECT 'seasons',  COUNT(*) FROM public.seasons
-UNION ALL SELECT 'matches',  COUNT(*) FROM public.matches
-UNION ALL SELECT 'games',    COUNT(*) FROM public.games
-UNION ALL SELECT 'user_roles (restored)', COUNT(*) FROM public.user_roles;
-"
-
-echo "✓ Dev database refreshed from live."
+echo "-> counts (live vs dev)"
+for t in players matches games; do
+  l=$(docker exec "$LDB" psql -U supabase_admin -d postgres -At -c "select count(*) from public.$t")
+  d=$(docker exec "$DDB" psql -U supabase_admin -d postgres -At -c "select count(*) from public.$t")
+  echo "   $t: $l vs $d"
+done
+echo "done: dev refreshed from live"
