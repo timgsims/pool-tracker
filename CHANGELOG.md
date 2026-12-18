@@ -4,6 +4,13 @@ All notable changes to Pool Tracker are recorded here, grouped by release.
 
 ---
 
+## v2.4.1 — 2026-12-19
+
+### Changed
+- Pool Tracker now runs on our own server instead of Supabase's free cloud, so it never goes to sleep between game nights. Your data and passwords came across as they were; you'll just need to sign in once more
+
+---
+
 ## v2.4.0 — 2026-12-18
 
 ### Added
